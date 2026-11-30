@@ -12,10 +12,13 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 
-DATA_PATH = BASE_DIR / "data" / "raw" / "Crop_recommendation.csv"
+DATA_PATH = BASE_DIR / "data" / "processed" / "clean_crop_soil.csv"
 
 OUTPUT_DIR = BASE_DIR / "reports" / "visualizations"
 FIGURES_DIR = BASE_DIR / "reports" / "figures"
+DASHBOARD_PATH = BASE_DIR / "reports" / "interactive_dashboard.html"
+
+
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 FIGURES_DIR.mkdir(parents=True, exist_ok=True)
@@ -840,9 +843,7 @@ def q12_interactive_dashboard(data):
             b=60
         )
     )
-    dashboard_path = (
-        BASE_DIR / "reports" / "interactive_dashboard.html"
-    )
+    dashboard_path = DASHBOARD_PATH
     dashboard_path.parent.mkdir(
         parents=True,
         exist_ok=True
