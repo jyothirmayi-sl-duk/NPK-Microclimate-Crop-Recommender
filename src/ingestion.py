@@ -3,172 +3,174 @@ import csv
 import math
 import os
 
-dataset_path = "data/raw/crop_recommendation.csv"
-
+dataset_path = "data/raw/Crop_recommendation.csv"
 clean_file_path = "data/processed/clean_crop_soil.csv"
 audit_file_path = "data/processed/crop_soil_audit.log"
 
-print("Starting crop dataset ingestion process")
-print("Dataset path:", dataset_path)
 
-if os.path.exists(dataset_path):
-    print("Dataset file found.")
+def run_ingestion(
+    dataset_path=dataset_path,
+    clean_file_path=clean_file_path,
+    audit_file_path=audit_file_path
+):
 
-    try:
-        os.makedirs("data/processed", exist_ok=True)
+    print("Starting crop dataset ingestion process")
+    print("Dataset path:", dataset_path)
 
-        with open(dataset_path, "r") as csv_file:
-            csv_reader = csv.DictReader(csv_file)
+    if os.path.exists(dataset_path):
+        print("Dataset file found.")
 
-            print("\nColumn names:")
-            print(csv_reader.fieldnames)
+        try:
+            os.makedirs(os.path.dirname(clean_file_path), exist_ok=True)
 
-            print("\nReading dataset rows...")
+            with open(dataset_path, "r") as csv_file:
+                csv_reader = csv.DictReader(csv_file)
 
-            required_columns = [
-                "N", "P", "K", "temperature",
-                "humidity", "ph", "rainfall", "label"
-            ]
+                print("\nColumn names:")
+                print(csv_reader.fieldnames)
 
-            missing_columns = []
+                print("\nReading dataset rows...")
 
-            for column in required_columns:
-                if column not in csv_reader.fieldnames:
-                    missing_columns.append(column)
+                required_columns = [
+                    "N", "P", "K", "temperature",
+                    "humidity", "ph", "rainfall", "label"
+                ]
 
-            if len(missing_columns) > 0:
-                print("Missing required columns:", missing_columns)
-                exit()
-
-            numerical_columns = [
-                "N", "P", "K", "temperature",
-                "humidity", "ph", "rainfall"
-            ]
-
-            valid_crop_labels = [
-                "rice", "maize", "chickpea", "kidneybeans",
-                "pigeonpeas", "mothbeans", "mungbean", "blackgram",
-                "lentil", "pomegranate", "banana", "mango",
-                "grapes", "watermelon", "muskmelon", "apple",
-                "orange", "papaya", "coconut", "cotton",
-                "jute", "coffee"
-            ]
-
-            row_count = 0
-            valid_rows = []
-            rejected_rows = []
-
-            for row in csv_reader:
-                row_count = row_count + 1
-
-                reasons = []
+                missing_columns = []
 
                 for column in required_columns:
-                    if row[column] is None or row[column].strip() == "":
-                        reasons.append("Missing value in " + column)
+                    if column not in csv_reader.fieldnames:
+                        missing_columns.append(column)
 
-                # Check whether the crop label is valid
-                if row["label"] is not None and row["label"].strip() != "":
-                    if row["label"].strip().lower() not in valid_crop_labels:
-                        reasons.append("Invalid crop label")
+                if len(missing_columns) > 0:
+                    raise ValueError("Missing required columns: " + str(missing_columns))
 
-                # Check non-numeric values and validate numerical data
-                for column in numerical_columns:
-                    value = row[column]
+                numerical_columns = [
+                    "N", "P", "K", "temperature",
+                    "humidity", "ph", "rainfall"
+                ]
 
-                    if value is not None and value.strip() != "":
-                        try:
-                            numeric_value = float(value)
+                valid_crop_labels = [
+                    "rice", "maize", "chickpea", "kidneybeans",
+                    "pigeonpeas", "mothbeans", "mungbean", "blackgram",
+                    "lentil", "pomegranate", "banana", "mango",
+                    "grapes", "watermelon", "muskmelon", "apple",
+                    "orange", "papaya", "coconut", "cotton",
+                    "jute", "coffee"
+                ]
 
-                            # Check NaN and infinity
-                            if not math.isfinite(numeric_value):
-                                reasons.append("Invalid NaN or infinity in " + column)
+                row_count = 0
+                valid_rows = []
+                rejected_rows = []
 
-                            # Check N, P, K and rainfall
-                            elif column in ["N", "P", "K", "rainfall"]:
-                                if numeric_value < 0:
-                                    reasons.append("Negative value in " + column)
+                for row in csv_reader:
+                    row_count = row_count + 1
+                    reasons = []
 
-                            # Check pH range
-                            elif column == "ph":
-                                if numeric_value < 0 or numeric_value > 14:
-                                    reasons.append("Invalid pH value")
+                    for column in required_columns:
+                        if row[column] is None or row[column].strip() == "":
+                            reasons.append("Missing value in " + column)
 
-                            # Check temperature range
-                            elif column == "temperature":
-                                if numeric_value < 0 or numeric_value > 50:
-                                    reasons.append("Invalid temperature value")
+                    if row["label"] is not None and row["label"].strip() != "":
+                        if row["label"].strip().lower() not in valid_crop_labels:
+                            reasons.append("Invalid crop label")
 
-                        except ValueError:
-                            reasons.append("Non-numeric value in " + column)
+                    for column in numerical_columns:
+                        value = row[column]
 
-                # Separate valid and rejected rows
-                if len(reasons) == 0:
-                    valid_rows.append(row)
+                        if value is not None and value.strip() != "":
+                            try:
+                                numeric_value = float(value)
+
+                                if not math.isfinite(numeric_value):
+                                    reasons.append("Invalid NaN or infinity in " + column)
+
+                                elif column in ["N", "P", "K", "rainfall"]:
+                                    if numeric_value < 0:
+                                        reasons.append("Negative value in " + column)
+
+                                elif column == "ph":
+                                    if numeric_value < 0 or numeric_value > 14:
+                                        reasons.append("Invalid pH value")
+
+                                elif column == "temperature":
+                                    if numeric_value < 0 or numeric_value > 50:
+                                        reasons.append("Invalid temperature value")
+
+                            except ValueError:
+                                reasons.append("Non-numeric value in " + column)
+
+                    if len(reasons) == 0:
+                        valid_rows.append(row)
+                    else:
+                        rejected_rows.append({
+                            "row_number": row_count,
+                            "data": row,
+                            "reasons": reasons
+                        })
+
+                    if row_count <= 5:
+                        print(row)
+
+                if len(valid_rows) > 0:
+                    temperatures = [
+                        float(row["temperature"]) for row in valid_rows
+                    ]
+                    print("Minimum temperature:", min(temperatures))
+                    print("Maximum temperature:", max(temperatures))
                 else:
-                    rejected_rows.append({
-                        "row_number": row_count,
-                        "data": row,
-                        "reasons": reasons
-                    })
+                    print("No valid rows available to calculate temperature range.")
 
-                if row_count <= 5:
-                    print(row)
+                print("\nTotal number of rows:", row_count)
+                print("Valid rows:", len(valid_rows))
+                print("Rejected rows:", len(rejected_rows))
 
-            if len(valid_rows) > 0:
-                temperatures = [float(row["temperature"]) for row in valid_rows]
-                print("Minimum temperature:", min(temperatures))
-                print("Maximum temperature:", max(temperatures))
-            else:
-                print("No valid rows available to calculate temperature range.")
+                print("\nRejected Row Details:")
 
-            print("\nTotal number of rows:", row_count)
-            print("Valid rows:", len(valid_rows))
-            print("Rejected rows:", len(rejected_rows))
+                for rejected in rejected_rows:
+                    print("Row Number:", rejected["row_number"])
+                    print("Data:", rejected["data"])
+                    print("Reasons:", rejected["reasons"])
+                    print("-----------------------------")
 
-            print("\nRejected Row Details:")
+                with open(clean_file_path, "w", newline="") as clean_file:
+                    csv_writer = csv.DictWriter(
+                        clean_file,
+                        fieldnames=required_columns
+                    )
 
-            for rejected in rejected_rows:
-                print("Row Number:", rejected["row_number"])
-                print("Data:", rejected["data"])
-                print("Reasons:", rejected["reasons"])
-                print("-----------------------------")
+                    csv_writer.writeheader()
+                    csv_writer.writerows(valid_rows)
 
-            # Save accepted rows to clean CSV file
-            with open(clean_file_path, "w", newline="") as clean_file:
-                csv_writer = csv.DictWriter(
-                    clean_file,
-                    fieldnames=required_columns
-                )
+                print("\nClean dataset saved successfully.")
 
-                csv_writer.writeheader()
-                csv_writer.writerows(valid_rows)
+                os.makedirs(os.path.dirname(audit_file_path), exist_ok=True)
 
-            print("\nClean dataset saved successfully.")
+                with open(audit_file_path, "w") as audit_file:
 
-            # Save rejected rows and reasons to audit log
-            with open(audit_file_path, "w") as audit_file:
+                    if len(rejected_rows) > 0:
+                        for rejected in rejected_rows:
+                            audit_file.write(
+                                "Row Number: " + str(rejected["row_number"]) + "\n"
+                            )
+                            audit_file.write("Data: " + str(rejected["data"]) + "\n")
+                            audit_file.write("Reasons: " + str(rejected["reasons"]) + "\n")
+                            audit_file.write("-----------------------------\n")
 
-                if len(rejected_rows) > 0:
-                    for rejected in rejected_rows:
-                        audit_file.write("Row Number: " + str(rejected["row_number"]) + "\n")
-                        audit_file.write("Data: " + str(rejected["data"]) + "\n")
-                        audit_file.write("Reasons: " + str(rejected["reasons"]) + "\n")
-                        audit_file.write("-----------------------------\n")
+                    else:
+                        audit_file.write("No rejected rows found.\n")
 
-                else:
-                    audit_file.write("No rejected rows found.\n")
+                print("Audit log saved successfully.")
 
-            print("Audit log saved successfully.")
+                return clean_file_path, audit_file_path
 
-    except (OSError, csv.Error) as error:
-        print("Error while reading dataset:", error)
+        except (OSError, csv.Error, ValueError) as error:
+            print("Error while reading dataset:", error)
+            raise
 
-else:
-    print("Dataset file not found.")
+    else:
+        raise FileNotFoundError("Dataset file not found: " + dataset_path)
 
-
-# Crop Recommender Engine
 
 class CropRecommenderEngine:
 
@@ -235,22 +237,17 @@ class CropRecommenderEngine:
             print(crop_name, ":", centroid)
 
 
-# Test Crop Recommender Engine
+if __name__ == "__main__":
 
-engine = CropRecommenderEngine()
+    clean_path, audit_path = run_ingestion()
 
-engine.load_from_csv(clean_file_path)
+    engine = CropRecommenderEngine()
+    engine.load_from_csv(clean_path)
+    engine.train_nearest_centroid()
+    engine.summary_report()
 
-engine.train_nearest_centroid()
-
-engine.summary_report()
-
-
-# Test invalid distance metric
-
-try:
-    engine.train_nearest_centroid("invalid")
-except ValueError as error:
-    print("Invalid metric test passed:", error)
-
+    try:
+        engine.train_nearest_centroid("invalid")
+    except ValueError as error:
+        print("Invalid metric test passed:", error)
 
